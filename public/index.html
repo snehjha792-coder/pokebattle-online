@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PokéBattle Online 2D</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: rgba(15, 23, 42, 0.88);
+      --border: #334155;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: #f8fafc; min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+
+    /* Lobby & Team Builder */
+    #lobby { max-width: 960px; width: 95%; margin: 24px auto; background: var(--panel); padding: 24px; border-radius: 16px; border: 1px solid var(--border); box-shadow: 0 20px 40px rgba(0,0,0,0.4); }
+    h1 { margin: 0 0 12px; text-align: center; background: linear-gradient(90deg, #facc15, #38bdf8); -webkit-background-clip: text; color: transparent; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    input, select, button { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: #1e293b; color: white; font-size: 14px; }
+    button { cursor: pointer; font-weight: 600; transition: 0.15s; }
+    button.primary { background: #2563eb; border-color: #3b82f6; }
+    button.primary:hover { background: #1d4ed8; }
+    button.success { background: #059669; border-color: #10b981; }
+    .roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 10px; margin: 12px 0; }
+    .pick-card { border: 2px solid #334155; border-radius: 12px; overflow: hidden; cursor: pointer; background: #1e293b; text-align: center; transition: 0.15s; }
+    .pick-card.selected { border-color: #facc15; transform: translateY(-2px); box-shadow: 0 0 14px rgba(250,204,21,0.45); }
+    .pick-card img { width: 100%; height: 90px; object-fit: cover; object-position: 22% 38%; display: block; }
+    .pick-card .meta { padding: 6px; font-size: 12px; }
+
+    /* Battle Arena */
+    #battle-screen { display: none; width: 100%; max-width: 1100px; padding: 16px; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; background: var(--panel); padding: 10px 16px; border-radius: 12px; margin-bottom: 12px; border: 1px solid var(--border); flex-wrap: wrap; gap: 8px; }
+    .arena-stage { position: relative; border-radius: 18px; border: 3px solid #475569; overflow: hidden; min-height: 410px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; background-size: cover; background-position: center; }
+
+    /* Locations */
+    .arena-meadow { background-image: url('images/arena.png'); }
+    .arena-volcano { background-image: linear-gradient(rgba(120,20,0,0.45), rgba(40,0,0,0.75)), url('images/arena.png'); filter: saturate(1.4) hue-rotate(-30deg); }
+    .arena-thunder { background-image: linear-gradient(rgba(15,23,42,0.55), rgba(202,138,4,0.35)), url('images/arena.png'); }
+    .arena-ocean   { background-image: linear-gradient(rgba(2,132,199,0.55), rgba(12,74,110,0.75)), url('images/arena.png'); }
+    .arena-ruins   { background-image: linear-gradient(rgba(88,28,135,0.55), rgba(15,23,42,0.85)), url('images/arena.png'); }
+
+    .team-row { display: flex; justify-content: space-around; align-items: center; gap: 16px; flex-wrap: wrap; }
+
+    /* Framed Pokémon Cards (NOT raw images) */
+    .mon-frame {
+      width: 245px;
+      background: rgba(15, 23, 42, 0.9);
+      border-radius: 16px;
+      border: 3px solid #38bdf8;
+      padding: 8px;
+      box-shadow: 0 12px 24px rgba(0,0,0,0.55);
+      transition: transform 0.2s, border-color 0.2s;
+      cursor: pointer;
+    }
+    .mon-frame.target-selected { box-shadow: 0 0 20px #facc15; transform: scale(1.04); }
+    .mon-frame.fainted { opacity: 0.35; filter: grayscale(1); }
+    .mon-frame .img-box {
+      width: 100%; height: 145px; border-radius: 10px; overflow: hidden;
+      border: 2px solid rgba(255,255,255,0.2); background: #0f172a;
+    }
+    .mon-frame .img-box img { width: 100%; height: 100%; object-fit: cover; object-position: 22% 38%; }
+    .mon-header { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-weight: 700; font-size: 14px; }
+    .type-badge { font-size: 10px; padding: 2px 8px; border-radius: 99px; color: #fff; text-transform: uppercase; font-weight: 800; }
+    .hp-bar { width: 100%; height: 10px; background: #334155; border-radius: 99px; overflow: hidden; margin-top: 6px; }
+    .hp-fill { height: 100%; background: #22c55e; transition: width 0.35s ease; }
+    .hp-text { font-size: 11px; color: #cbd5e1; margin-top: 2px; display: flex; justify-content: space-between; }
+
+    /* Type Frame Colors */
+    .type-Fire { border-color: #ef4444; } .bg-Fire { background: #dc2626; }
+    .type-Water { border-color: #3b82f6; } .bg-Water { background: #2563eb; }
+    .type-Grass { border-color: #22c55e; } .bg-Grass { background: #16a34a; }
+    .type-Electric { border-color: #facc15; } .bg-Electric { background: #ca8a04; }
+    .type-Flying { border-color: #38bdf8; } .bg-Flying { background: #0284c7; }
+    .type-Rock { border-color: #a8a29e; } .bg-Rock { background: #78716c; }
+    .type-Ghost { border-color: #a855f7; } .bg-Ghost { background: #7e22ce; }
+
+    /* Bottom Action & Log Area */
+    .bottom-ui { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; margin-top: 12px; }
+    .moves-panel, .log-panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+    .moves-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .move-btn { text-align: left; padding: 10px 12px; border-radius: 10px; border: 2px solid transparent; }
+    .move-btn small { display: block; opacity: 0.85; font-weight: 400; font-size: 11px; }
+    .switch-row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+    .log-panel { max-height: 185px; overflow-y: auto; font-size: 13px; line-height: 1.5; }
+    .log-entry { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    @media (max-width: 720px) { .bottom-ui { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+  <!-- LOBBY -->
+  <div id="lobby">
+    <h1>⚡ PokéBattle Online (2D Arena)</h1>
+    <div class="controls">
+      <input id="playerName" placeholder="Your Trainer Name" value="Ash" />
+      <select id="modeSelect">
+        <option value="1v1">1v1 Online</option>
+        <option value="2v2">2v2 Online (4 Players)</option>
+        <option value="1vCPU">1v1 vs Computer</option>
+        <option value="2vCPU">2v2 vs Computer</option>
+      </select>
+      <select id="sizeSelect">
+        <option value="3">3 on 3 Battle</option>
+        <option value="6">6 on 6 Battle</option>
+      </select>
+      <select id="arenaSelect">
+        <option value="meadow">Sunny Meadow (Your Arena)</option>
+        <option value="volcano">Volcanic Peak</option>
+        <option value="thunder">Thunder Valley</option>
+        <option value="ocean">Deep Ocean</option>
+        <option value="ruins">Haunted Ruins</option>
+      </select>
+    </div>
+
+    <div style="margin-bottom:8px; font-size:14px;">
+      Pick your team (<span id="pickCount">0</span>/<span id="pickMax">3</span> selected) — leave empty for random team:
+    </div>
+    <div class="roster-grid" id="rosterGrid"></div>
+
+    <div class="controls" style="margin-top:16px;">
+      <button class="primary" onclick="createRoom()">Create Room &amp; Host</button>
+      <input id="joinCodeInput" placeholder="Enter Room Code" />
+      <button class="success" onclick="joinRoom()">Join Room</button>
+    </div>
+  </div>
+
+  <!-- BATTLE SCREEN -->
+  <div id="battle-screen">
+    <div class="top-bar">
+      <div><strong>Room:</strong> <span id="displayCode"></span> | <strong>Mode:</strong> <span id="displayMode"></span></div>
+      <button onclick="copyShareLink()">🔗 Copy Shareable Link</button>
+    </div>
+
+    <div id="arenaStage" class="arena-stage arena-meadow">
+      <div class="team-row" id="enemyRow"></div>
+      <div class="team-row" id="allyRow"></div>
+    </div>
+
+    <div class="bottom-ui">
+      <div class="moves-panel">
+        <div id="turnStatus" style="margin-bottom:8px; font-weight:700; color:#facc15;">Choose a move (click an enemy frame to target in 2v2):</div>
+        <div class="moves-grid" id="movesGrid"></div>
+        <div class="switch-row" id="switchRow"></div>
+      </div>
+      <div class="log-panel" id="battleLog"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let pokedex = {};
+    let selectedTeam = [];
+    let currentRoom = null;
+    let myId = null;
+    let selectedTargetId = null;
+
+    // Auto-fill room code if opened via share link (?room=XXXXXX)
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('room')) {
+      document.getElementById('joinCodeInput').value = urlParams.get('room');
+    }
+
+    document.getElementById('sizeSelect').addEventListener('change', (e) => {
+      document.getElementById('pickMax').textContent = e.target.value;
+      selectedTeam = [];
+      document.getElementById('pickCount').textContent = '0';
+      document.querySelectorAll('.pick-card').forEach(c => c.classList.remove('selected'));
+    });
+
+    socket.on('pokedex', (data) => {
+      pokedex = data;
+      const grid = document.getElementById('rosterGrid');
+      grid.innerHTML = '';
+      Object.values(data).forEach(mon => {
+        const card = document.createElement('div');
+        card.className = 'pick-card';
+        card.innerHTML = `<img src="${mon.img}" alt="${mon.name}"><div class="meta"><b>${mon.name}</b><br><span class="type-badge bg-${mon.type}">${mon.type}</span></div>`;
+        card.onclick = () => togglePick(mon.id, card);
+        grid.appendChild(card);
+      });
+    });
+
+    function togglePick(id, card) {
+      const max = parseInt(document.getElementById('sizeSelect').value, 10);
+      if (selectedTeam.includes(id)) {
+        selectedTeam = selectedTeam.filter(x => x !== id);
+        card.classList.remove('selected');
+      } else if (selectedTeam.length < max) {
+        selectedTeam.push(id);
+        card.classList.add('selected');
+      }
+      document.getElementById('pickCount').textContent = selectedTeam.length;
+    }
+
+    function createRoom() {
+      socket.emit('createRoom', {
+        name: document.getElementById('playerName').value,
+        mode: document.getElementById('modeSelect').value,
+        teamSize: parseInt(document.getElementById('sizeSelect').value, 10),
+        arena: document.getElementById('arenaSelect').value,
+        teamIds: selectedTeam
+      });
+    }
+
+    function joinRoom() {
+      socket.emit('joinRoom', {
+        code: document.getElementById('joinCodeInput').value,
+        name: document.getElementById('playerName').value,
+        teamIds: selectedTeam
+      });
+    }
+
+    function copyShareLink() {
+      const link = `${window.location.origin}?room=${currentRoom.code}`;
+      navigator.clipboard.writeText(link);
+      alert('Share link copied!\n' + link);
+    }
+
+    socket.on('errorMsg', (msg) => alert(msg));
+
+    socket.on('roomJoined', ({ playerId, state }) => {
+      myId = playerId;
+      document.getElementById('lobby').style.display = 'none';
+      document.getElementById('battle-screen').style.display = 'block';
+      renderBattle(state);
+    });
+
+    socket.on('battleUpdate', (state) => renderBattle(state));
+    socket.on('waitingTurn', () => {
+      document.getElementById('turnStatus').textContent = 'Waiting for other players...';
+    });
+    socket.on('gameOver', ({ winner, state }) => {
+      renderBattle(state);
+      document.getElementById('turnStatus').textContent = `🏆 ${winner} won the match!`;
+    });
+
+    function buildMonFrame(player, isEnemy) {
+      const mon = player.activeMon;
+      if (!mon) return '';
+      const pct = Math.max(0, Math.round((mon.hp / mon.maxHp) * 100));
+      const hpColor = pct > 50 ? '#22c55e' : pct > 20 ? '#eab308' : '#ef4444';
+      const selectedClass = isEnemy && selectedTargetId === player.id ? 'target-selected' : '';
+      const faintClass = mon.fainted ? 'fainted' : '';
+
+      return `
+        <div class="mon-frame type-${mon.type} ${selectedClass} ${faintClass}" onclick="${isEnemy ? `selectTarget('${player.id}')` : ''}">
+          <div class="img-box"><img src="${mon.img}" alt="${mon.name}" /></div>
+          <div class="mon-header">
+            <span>${mon.name}</span>
+            <span class="type-badge bg-${mon.type}">${mon.type}</span>
+          </div>
+          <div class="hp-bar"><div class="hp-fill" style="width:${pct}%; background:${hpColor};"></div></div>
+          <div class="hp-text">
+            <span>${player.name} (T${player.teamNum})</span>
+            <span>${mon.hp}/${mon.maxHp} HP</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectTarget(id) {
+      selectedTargetId = id;
+      renderBattle(currentRoom);
+    }
+
+    function renderBattle(state) {
+      currentRoom = state;
+      document.getElementById('displayCode').textContent = state.code;
+      document.getElementById('displayMode').textContent = `${state.mode} (${state.teamSize}v${state.teamSize})`;
+
+      const stage = document.getElementById('arenaStage');
+      stage.className = `arena-stage arena-${state.arena}`;
+
+      const me = state.players.find(p => p.id === myId) || state.players[0];
+      const allies = state.players.filter(p => p.teamNum === me.teamNum);
+      const enemies = state.players.filter(p => p.teamNum !== me.teamNum);
+
+      // Default target to first alive enemy
+      if (!selectedTargetId || !enemies.some(e => e.id === selectedTargetId && !e.activeMon?.fainted)) {
+        const firstAlive = enemies.find(e => e.activeMon && !e.activeMon.fainted);
+        selectedTargetId = firstAlive ? firstAlive.id : null;
+      }
+
+      document.getElementById('enemyRow').innerHTML = enemies.map(e => buildMonFrame(e, true)).join('');
+      document.getElementById('allyRow').innerHTML = allies.map(a => buildMonFrame(a, false)).join('');
+
+      // Render moves
+      const movesGrid = document.getElementById('movesGrid');
+      const switchRow = document.getElementById('switchRow');
+      if (state.status === 'waiting') {
+        document.getElementById('turnStatus').textContent = `Waiting for players to join room ${state.code}...`;
+        movesGrid.innerHTML = '';
+      } else if (state.status === 'battle' && me.activeMon && !me.activeMon.fainted) {
+        document.getElementById('turnStatus').textContent = `Your turn! Active: ${me.activeMon.name}`;
+        movesGrid.innerHTML = me.activeMon.moves.map((m, idx) => `
+          <button class="move-btn bg-${m.type}" onclick="sendMove(${idx})">
+            ${m.name}
+            <small>${m.type} • ${m.cat.toUpperCase()} • Pow ${m.pow}</small>
+          </button>
+        `).join('');
+
+        switchRow.innerHTML = me.roster.map((m, idx) => {
+          if (idx === me.activeIdx || m.fainted) return '';
+          return `<button onclick="sendSwitch(${idx})">🔄 ${m.name}</button>`;
+        }).join('');
+      }
+
+      // Render battle log
+      document.getElementById('battleLog').innerHTML = state.log.map(line => `<div class="log-entry">${line}</div>`).join('');
+    }
+
+    function sendMove(moveIdx) {
+      if (!selectedTargetId) return;
+      socket.emit('submitAction', {
+        code: currentRoom.code,
+        action: { type: 'move', moveIdx, targetId: selectedTargetId }
+      });
+    }
+
+    function sendSwitch(switchIdx) {
+      socket.emit('submitAction', {
+        code: currentRoom.code,
+        action: { type: 'switch', switchIdx }
+      });
+    }
+  </script>
+</body>
+</html>
